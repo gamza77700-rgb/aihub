@@ -10,11 +10,15 @@ targets:
     sources:
       - path: AIHub/AIHubApp.swift
       - path: AIHub/ChatView.swift
+      - path: AIHub/AppBuilderView.swift
       - path: AIHub/APIClient.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.AIHub
         PRODUCT_NAME: AIHub
+        PRODUCT_VERSION: "1.2"
+        MARKETING_VERSION: "1.2"
+        CURRENT_PROJECT_VERSION: "3"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
