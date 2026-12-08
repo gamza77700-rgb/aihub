@@ -8,7 +8,9 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: AIHub
+      - path: AIHub/AIHubApp.swift
+      - path: AIHub/ChatView.swift
+      - path: AIHub/APIClient.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.AIHub
