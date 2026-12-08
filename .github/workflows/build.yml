@@ -1,0 +1,104 @@
+
+name: Build AI Hub IPA from ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '*.zip'
+
+jobs:
+  build:
+    name: Extract ZIP and build IPA
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract ZIP
+        id: source
+        run: |
+          set -euo pipefail
+
+          ZIP_FILES=$(find . -maxdepth 1 -type f -iname '*.zip' -print)
+          ZIP_COUNT=$(printf '%s\n' "$ZIP_FILES" | grep -c . || true)
+
+          if [ "$ZIP_COUNT" -ne 1 ]; then
+            echo "В корне должен быть ровно один ZIP-файл."
+            exit 1
+          fi
+
+          ZIP_FILE=$(printf '%s\n' "$ZIP_FILES" | head -n 1)
+
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+
+          PROJECT_YML=$(find extracted -type f -name project.yml -print -quit)
+
+          if [ -z "$PROJECT_YML" ]; then
+            echo "project.yml не найден внутри ZIP."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_YML")
+
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          test -f "$PROJECT_DIR/AIHub/AIHubApp.swift"
+          test -f "$PROJECT_DIR/AIHub/ChatView.swift"
+          test -f "$PROJECT_DIR/AIHub/APIClient.swift"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ${{ steps.source.outputs.project_dir }}
+        run: xcodegen generate
+
+      - name: Build iOS app
+        working-directory: ${{ steps.source.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+
+          xcodebuild \
+            -project AIHub.xcodeproj \
+            -scheme AIHub \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: ${{ steps.source.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+
+          PRODUCTS="$PWD/build/Build/Products/Release-iphoneos"
+
+          APP_PATH=$(find "$PRODUCTS" \
+            -maxdepth 1 -type d -name '*.app' -print -quit)
+
+          test -n "$APP_PATH"
+
+          EXECUTABLE=$(/usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")
+
+          test -f "$APP_PATH/$EXECUTABLE"
+
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+
+          zip -qry AIHub-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIHub-unsigned-IPA
+          path: ${{ steps.source.outputs.project_dir }}/AIHub-unsigned.ipa
+          if-no-files-found: error
