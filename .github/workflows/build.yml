@@ -1,5 +1,5 @@
 
-name: Build unsigned iOS IPA
+name: Build AI Hub IPA
 
 on:
   workflow_dispatch:
@@ -9,56 +9,53 @@ on:
 jobs:
   build:
     runs-on: macos-15
+
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Check project files
+        run: |
+          set -e
+          test -f project.yml
+          test -d AIHub
+          test -f AIHub/AIHubApp.swift
+          test -f AIHub/ChatView.swift
+          test -f AIHub/APIClient.swift
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate Xcode project
-        run: |
-          set -euo pipefail
-          test -f project.yml
-          test -f AIHub/AIHubApp.swift
-          test -f AIHub/ChatView.swift
-          test -f AIHub/APIClient.swift
-          xcodegen generate
-          grep -n "AIHubApp.swift\|ChatView.swift\|APIClient.swift" AIHub.xcodeproj/project.pbxproj
+        run: xcodegen generate
 
-      - name: Build unsigned app
+      - name: Build iOS app
         run: |
-          set -euo pipefail
+          set -e
           xcodebuild \
             -project AIHub.xcodeproj \
             -scheme AIHub \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath "$PWD/build" \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
             build
 
-      - name: Verify and package IPA
+      - name: Package IPA
         run: |
-          set -euo pipefail
-          PRODUCTS="$PWD/build/Build/Products/Release-iphoneos"
-          echo "Build products:"
-          ls -la "$PRODUCTS"
-          APP_PATH="$(find "$PRODUCTS" -maxdepth 1 -type d -name '*.app' -print -quit)"
-          test -n "$APP_PATH"
-          echo "App bundle: $APP_PATH"
-          echo "App bundle contents:"
-          ls -la "$APP_PATH"
-          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")"
-          echo "Expected executable: $EXECUTABLE"
-          test -f "$APP_PATH/$EXECUTABLE"
+          set -e
+          PRODUCTS="build/Build/Products/Release-iphoneos"
+          APP=$(find "$PRODUCTS" -maxdepth 1 -type d -name '*.app' -print -quit)
+          test -n "$APP"
+
+          EXECUTABLE=$(/usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          test -f "$APP/$EXECUTABLE"
+
           mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          /usr/bin/zip -qry AIHub-unsigned.ipa Payload
-          /usr/bin/unzip -l AIHub-unsigned.ipa
-          /usr/bin/unzip -Z1 AIHub-unsigned.ipa | grep -E '^Payload/[^/]+\.app/[^/]+$' | grep -v 'Info.plist' | grep -v 'PkgInfo' >/dev/null
+          cp -R "$APP" Payload/
+          zip -qry AIHub-unsigned.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
